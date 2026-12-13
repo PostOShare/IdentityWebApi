@@ -579,9 +579,35 @@ namespace IdentityWebApi.Services
                 }
             }
 
+            // Attempt obtaining token from the Redis cache
+
+            string? access = string.Empty;
+            try
+            {
+                access = await _distributedCache.GetStringAsync(createTokenRequestDTO.CurrentUserId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogCritical("Exception while caching access token {exception}", ex.Message);
+                throw;
+            }
+
+            if (!string.IsNullOrEmpty(access))
+            {
+                _logger.LogInformation("Route: {method}, Refresh token: {token} | Access token retrieved from Redis cache",
+                                       Constants.GenerateAccessTokenIdentityRoute, access);
+
+                return new AuthResultDTO
+                {
+                    AccessToken = access,
+                    Result = true,
+                    ErrorCode = ErrorCodes.Success,
+                    ErrorDescription = ErrorDescriptions.Success
+                };
+            }
+
             _logger.LogInformation("Route: {method}, Refresh token: {token} | Generating access token",
                                   Constants.GenerateAccessTokenIdentityRoute, refresh);
-            var access = string.Empty;
             try
             {
                 access = new TokenGenerationHelper().GenerateAccessToken(createTokenRequestDTO.CurrentUserId, _configuration["Jwt:Issuer"]!, _configuration["Jwt:SigningKey"]!);
@@ -613,7 +639,17 @@ namespace IdentityWebApi.Services
                 AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(Convert.ToDouble(_configuration["DistributedCacheSettings:CacheDuration"]))
             };
 
-            await _distributedCache.SetStringAsync(createTokenRequestDTO.CurrentUserId, access, options);
+            try
+            {
+                await _distributedCache.SetStringAsync(createTokenRequestDTO.CurrentUserId, access, options);
+                _logger.LogInformation("Route: {method}, Refresh token: {token}, Access token: {accessToken} | Token(s) were created",
+                                  Constants.GenerateAccessTokenIdentityRoute, refresh, access);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogCritical("Exception while caching access token {exception}", ex.Message);
+                throw;
+            }
 
             return new AuthResultDTO
             {

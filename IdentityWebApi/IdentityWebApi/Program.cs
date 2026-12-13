@@ -4,6 +4,7 @@ using IdentityWebApi.Repositories;
 using IdentityWebApi.Services;
 using IdentityWebApiCommon.Configuration;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using Serilog.Events;
@@ -45,6 +46,10 @@ namespace IdentityWebApi
             builder.Services.AddSingleton<IConfigurationRoot>(configuration);
             builder.Services.AddScoped<IIdentityService,IdentityService>();
             builder.Services.AddScoped<IUserService, UserService>();
+            builder.Services.AddStackExchangeRedisCache(options =>
+            {
+                options.Configuration = builder.Configuration.GetConnectionString("Redis");
+            });
 
             builder.Services.Configure<MailSettings>(builder.Configuration.GetSection("MailSettings"));
 
